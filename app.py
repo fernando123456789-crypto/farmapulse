@@ -108,6 +108,9 @@ if os.getenv("RENDER") or os.getenv("TRUST_PROXY") == "1":
 if _produccion and (len(SECRET_KEY) < 32 or not _base_configurada.startswith("https://")):
     raise ValueError("Producción requiere SECRET_KEY de al menos 32 caracteres y APP_BASE_URL HTTPS")
 _rate_storage = os.getenv("RATELIMIT_STORAGE_URI", "memory://")
+CAPACITY_TEST_MODE = os.getenv("CAPACITY_TEST_MODE", "0").strip().lower() in {
+    "1", "true", "yes", "on",
+}
 if _produccion and not _rate_storage.startswith(("redis://", "rediss://")):
     # Con UN solo worker de gunicorn la memoria del proceso es correcta (se reinicia al desplegar).
     # Hay que aceptarlo de forma explícita; con varios workers o instancias hace falta Redis.
@@ -282,9 +285,17 @@ def manejar_error_interno_api(error):
 limiter = Limiter(
     app=app,
     key_func=get_remote_address,
-    default_limits=["200 per day", "50 per hour"],
+    # En el despliegue aislado de capacidad se elimina solamente el límite
+    # general heredado por rutas como /api/buscar. Los límites declarados de
+    # forma explícita en autenticación, pagos y otras rutas siguen activos.
+    default_limits=[] if CAPACITY_TEST_MODE else ["200 per day", "50 per hour"],
     storage_uri=_rate_storage, headers_enabled=True, strategy="moving-window",
 )
+if CAPACITY_TEST_MODE:
+    app.logger.warning(
+        "CAPACITY_TEST_MODE activo: límites generales desactivados; "
+        "los límites explícitos permanecen activos"
+    )
 
 # =========================================================================
 # Seguridad: Cabeceras HTTP obligatorias contra CSRF, XSS, clickjacking
