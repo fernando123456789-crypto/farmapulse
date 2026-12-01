@@ -27,7 +27,7 @@ class CircuitOpenError(RuntimeError):
 
 class ResiliencePolicy:
     def __init__(self, max_attempts=3, base_delay=0.25, max_delay=2.0,
-                 failure_threshold=5, reset_timeout=30, clock=None, sleep=None,
+                 failure_threshold=100, reset_timeout=30, clock=None, sleep=None,
                  jitter=None):
         if max_attempts < 1 or failure_threshold < 1:
             raise ValueError("Los intentos y el umbral de fallos deben ser positivos")
